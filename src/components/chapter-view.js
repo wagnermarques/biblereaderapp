@@ -1,6 +1,8 @@
 import { LitElement, html, css } from 'lit'
+import { live } from 'lit/directives/live.js'
 import '@fzl/webcomponents-lit/reader-chapterview'
 import '@fzl/webcomponents-lit/reader-mark-bar'
+import './verse-study-dialog.js'
 import { bibleDataService } from '../services/bible-data-service.js'
 import { storageService, markGroupId, getTodayDateString } from '../services/storage-service.js'
 import { syncService } from '../services/sync-service.js'
@@ -138,6 +140,9 @@ export class ChapterView extends LitElement {
     _pickSermonDialogOpen: { state: true },
     _cultTitleInput: { state: true },
     _toastMessage: { state: true },
+    _toastActionLabel: { state: true },
+    _taggingGroupId: { state: true },
+    _tagInput: { state: true },
   }
 
   static styles = css`
@@ -224,6 +229,9 @@ export class ChapterView extends LitElement {
       left: 50%;
       bottom: 24px;
       transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
       background: var(--md-sys-color-inverse-surface, #313033);
       color: var(--md-sys-color-inverse-on-surface, #f4eff4);
       padding: 10px 18px;
@@ -232,6 +240,21 @@ export class ChapterView extends LitElement {
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
       z-index: 100;
       animation: fadein 0.2s;
+    }
+    .toast-action {
+      background: none;
+      border: none;
+      color: var(--md-sys-color-inverse-primary, #d0bcff);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+      white-space: nowrap;
+    }
+    .dialog-label {
+      margin: 16px 0 6px;
+      font-size: 0.8rem;
+      color: var(--md-sys-color-on-surface-variant);
     }
     @keyframes fadein {
       from {
@@ -256,6 +279,10 @@ export class ChapterView extends LitElement {
     this._cultTitleInput = ''
     this._pendingVerseForToday = null
     this._toastMessage = null
+    this._toastActionLabel = null
+    this._toastActionCallback = null
+    this._taggingGroupId = null
+    this._tagInput = ''
     // Android hands a long-press to its own selection UI and dispatches
     // touchcancel rather than touchend, so a touch-event trigger never fires
     // for the very gesture that selects text. selectionchange is the signal
@@ -393,8 +420,8 @@ export class ChapterView extends LitElement {
     })
   }
 
-  _openVerseOptionsDialog({ verseNum, verseEnd = null, text }) {
-    this._verseOptions = { verseNum, verseEnd, text }
+  _openVerseOptionsDialog({ verseNum, verseEnd = null, text, groupId = null, pieces = null }) {
+    this._verseOptions = { verseNum, verseEnd, text, groupId, pieces }
   }
 
   _closeVerseOptionsDialog() {
@@ -492,13 +519,90 @@ export class ChapterView extends LitElement {
     this._toggleBookmark(v)
   }
 
-  _showToast(msg) {
+  _openStudyFromVerseOptions() {
+    const opts = this._verseOptions
+    this._closeVerseOptionsDialog()
+    if (!opts) return
+    const dialog = this.renderRoot.querySelector('verse-study-dialog')
+    dialog?.openForVerse({
+      bookId: this.bookId,
+      bookName: this._bookMeta?.name || this.bookId,
+      chapter: this.chapter,
+      verse: opts.verseNum,
+      text: opts.text,
+      initialTab: 'crossrefs',
+    })
+  }
+
+  _showToast(msg, actionLabel = null, actionCallback = null, durationMs = 2800) {
     this._toastMessage = msg
+    this._toastActionLabel = actionLabel
+    this._toastActionCallback = actionCallback
     clearTimeout(this._toastTimer)
     this._toastTimer = setTimeout(() => {
       this._toastMessage = null
+      this._toastActionLabel = null
+      this._toastActionCallback = null
       this.requestUpdate()
-    }, 2800)
+    }, durationMs)
+    this.requestUpdate()
+  }
+
+  _tagFromVerseOptions() {
+    const opts = this._verseOptions
+    this._closeVerseOptionsDialog()
+    if (!opts) return
+    if (opts.groupId) {
+      this._openTagDialogForGroup(opts.groupId)
+      return
+    }
+    if (opts.pieces?.length) {
+      const created = storageService.addMarkedTexts(
+        opts.pieces.map((piece) => ({
+          book: this.bookId,
+          chapter: this.chapter,
+          verse: piece.verse,
+          startOffset: piece.startOffset,
+          endOffset: piece.endOffset,
+          color: 'yellow',
+          text: piece.text,
+        }))
+      )
+      const groupId = created[0] ? markGroupId(created[0]) : null
+      this.requestUpdate()
+      if (groupId) this._openTagDialogForGroup(groupId)
+    }
+  }
+
+  _openTagDialogForGroup(groupId) {
+    this._tagInput = ''
+    this._taggingGroupId = groupId
+  }
+
+  _closeTagDialog() {
+    if (this._taggingGroupId && this._tagInput.trim()) {
+      this._addTagToCurrentGroup(this._tagInput)
+    }
+    this._taggingGroupId = null
+  }
+
+  _addTagToCurrentGroup(input) {
+    if (!this._taggingGroupId) return
+    const names = input.split(',').filter((t) => t.trim())
+    if (!names.length) return
+    const current = storageService.getAllHighlightTags()[this._taggingGroupId] ?? []
+    storageService.setHighlightTags(this._taggingGroupId, [...current, ...names])
+    this._tagInput = ''
+    this.requestUpdate()
+  }
+
+  _removeTagFromCurrentGroup(tag) {
+    if (!this._taggingGroupId) return
+    const current = storageService.getAllHighlightTags()[this._taggingGroupId] ?? []
+    storageService.setHighlightTags(
+      this._taggingGroupId,
+      current.filter((t) => t !== tag)
+    )
     this.requestUpdate()
   }
 
@@ -513,6 +617,7 @@ export class ChapterView extends LitElement {
       verseNum: first,
       verseEnd: first !== last ? last : null,
       text: this._verses.slice(first - 1, last).join(' '),
+      pieces,
     })
     this._clearSelection()
     this._sel = null
@@ -628,15 +733,17 @@ export class ChapterView extends LitElement {
   }
 
   _applyColor(colorId) {
+    let groupId = null
     if (this._editing) {
-      storageService.setMarkedGroupColor(markGroupId(this._editing), colorId)
+      groupId = markGroupId(this._editing)
+      storageService.setMarkedGroupColor(groupId, colorId)
       this._editing = null
     } else {
       // Re-read rather than trusting what opened the bar, so handles dragged
       // after it appeared still land on the right words.
       const pieces = this._selection() ?? this._sel
       if (!pieces) return
-      storageService.addMarkedTexts(
+      const created = storageService.addMarkedTexts(
         pieces.map((piece) => ({
           book: this.bookId,
           chapter: this.chapter,
@@ -647,12 +754,22 @@ export class ChapterView extends LitElement {
           text: piece.text,
         }))
       )
+      groupId = created[0] ? markGroupId(created[0]) : null
       this._clearSelection()
       this._sel = null
     }
     const markBar = this.renderRoot.querySelector('fzl-reader-mark-bar')
     if (markBar) markBar.hide()
-    this.requestUpdate()
+    if (groupId) {
+      this._showToast(
+        'Marcação salva.',
+        '+ Tags / Estudo',
+        () => this._openTagDialogForGroup(groupId),
+        4500
+      )
+    } else {
+      this.requestUpdate()
+    }
   }
 
   _removeMark() {
@@ -688,6 +805,7 @@ export class ChapterView extends LitElement {
           verseNum: this._editing.verse,
           verseEnd: null,
           text: this._editing.text,
+          groupId: markGroupId(this._editing),
         })
         this._editing = null
       } else {
@@ -875,7 +993,28 @@ export class ChapterView extends LitElement {
       ${this._renderVerseOptionsDialog()}
       ${this._renderTodaySermonPromptDialog()}
       ${this._renderPickSermonDialog()}
-      ${this._toastMessage ? html`<div class="toast">${this._toastMessage}</div>` : ''}
+      ${this._renderTagHighlightDialog()}
+      <verse-study-dialog></verse-study-dialog>
+      ${this._toastMessage
+        ? html`<div class="toast">
+            <span>${this._toastMessage}</span>
+            ${this._toastActionLabel
+              ? html`<button
+                  type="button"
+                  class="toast-action"
+                  @click=${() => {
+                    const cb = this._toastActionCallback
+                    this._toastMessage = null
+                    this._toastActionLabel = null
+                    this._toastActionCallback = null
+                    cb?.()
+                  }}
+                >
+                  ${this._toastActionLabel}
+                </button>`
+              : ''}
+          </div>`
+        : ''}
       ${(() => {
         const books = this._books || []
         const bookIdx = books.findIndex((b) => b.id === this.bookId)
@@ -923,6 +1062,20 @@ export class ChapterView extends LitElement {
               <md-icon slot="start">playlist_add</md-icon>
               <div slot="headline">Adicionar a outra pregação...</div>
               <div slot="supporting-text">Escolher pregação da lista</div>
+            </md-list-item>
+            ${this._verseOptions.groupId || this._verseOptions.pieces?.length
+              ? html`
+                  <md-list-item type="button" @click=${this._tagFromVerseOptions}>
+                    <md-icon slot="start">school</md-icon>
+                    <div slot="headline">Vincular a tema de estudo / Tags...</div>
+                    <div slot="supporting-text">Destacar trecho e adicionar tags teológicas</div>
+                  </md-list-item>
+                `
+              : ''}
+            <md-list-item type="button" @click=${this._openStudyFromVerseOptions}>
+              <md-icon slot="start">travel_explore</md-icon>
+              <div slot="headline">Estudo Aprofundado (Referências, Comentários & Strong)</div>
+              <div slot="supporting-text">Referências cruzadas, comentários e termos no original</div>
             </md-list-item>
             <md-list-item type="button" @click=${this._copyCurrentVerse}>
               <md-icon slot="start">content_copy</md-icon>
@@ -1006,6 +1159,114 @@ export class ChapterView extends LitElement {
         </div>
         <div slot="actions">
           <md-text-button @click=${() => (this._pickSermonDialogOpen = false)}>Cancelar</md-text-button>
+        </div>
+      </md-dialog>
+    `
+  }
+
+  _renderTagHighlightDialog() {
+    if (!this._taggingGroupId) return ''
+    const allTagsMap = storageService.getAllHighlightTags()
+    const current = allTagsMap[this._taggingGroupId] ?? []
+    const taken = new Set(current.map((t) => t.toLocaleLowerCase()))
+
+    const topicTags = storageService
+      .getAllStudyTopicTags()
+      .filter((t) => !taken.has(t.toLocaleLowerCase()))
+    const topicLower = new Set(topicTags.map((t) => t.toLocaleLowerCase()))
+
+    const existingMap = new Map()
+    for (const tags of Object.values(allTagsMap)) {
+      for (const t of tags) {
+        const key = t.toLocaleLowerCase()
+        if (!taken.has(key) && !topicLower.has(key) && !existingMap.has(key)) {
+          existingMap.set(key, t)
+        }
+      }
+    }
+    const existingTags = [...existingMap.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+
+    return html`
+      <md-dialog open @closed=${this._closeTagDialog}>
+        <div slot="headline">Tags & Temas de Estudo</div>
+        <div slot="content" style="min-width:260px;max-height:65vh;overflow-y:auto;">
+          ${current.length
+            ? html`<fzl-reader-chapterview-group selection-mode="none">
+                ${current.map(
+                  (t) => html`
+                    <fzl-reader-chapterview
+                      .label=${t}
+                      selected
+                      removable
+                      remove-aria-label="Remover tag ${t}"
+                      @fzl-remove=${() => this._removeTagFromCurrentGroup(t)}
+                    ></fzl-reader-chapterview>
+                  `
+                )}
+              </fzl-reader-chapterview-group>`
+            : html`<p style="margin:0;color:var(--md-sys-color-on-surface-variant);">
+                Esta marcação ainda não tem tags.
+              </p>`}
+          <md-outlined-text-field
+            style="width:100%;margin-top:16px;"
+            label="Nova tag"
+            placeholder="Ex: graça, eleição, fé..."
+            supporting-text="Separe várias tags com vírgula"
+            .value=${live(this._tagInput)}
+            @input=${(e) => (this._tagInput = e.target.value)}
+            @keydown=${(e) => {
+              if (e.key === 'Enter' || e.keyCode === 13) {
+                e.preventDefault()
+                this._addTagToCurrentGroup(this._tagInput)
+              }
+            }}
+            @change=${() => this._addTagToCurrentGroup(this._tagInput)}
+          ></md-outlined-text-field>
+          ${topicTags.length
+            ? html`
+                <p class="dialog-label">Tags dos temas de estudo</p>
+                <fzl-reader-chapterview-group selection-mode="none">
+                  ${topicTags.map(
+                    (t) => html`
+                      <fzl-reader-chapterview
+                        .label=${t}
+                        @fzl-click=${() => this._addTagToCurrentGroup(t)}
+                      >
+                        <md-icon slot="icon" style="font-size:16px;--md-icon-size:16px;margin-right:2px;">add</md-icon>
+                        ${t}
+                      </fzl-reader-chapterview>
+                    `
+                  )}
+                </fzl-reader-chapterview-group>
+              `
+            : ''}
+          ${existingTags.length
+            ? html`
+                <p class="dialog-label">Tags existentes</p>
+                <fzl-reader-chapterview-group selection-mode="none">
+                  ${existingTags.map(
+                    (t) => html`
+                      <fzl-reader-chapterview
+                        .label=${t}
+                        @fzl-click=${() => this._addTagToCurrentGroup(t)}
+                      >
+                        <md-icon slot="icon" style="font-size:16px;--md-icon-size:16px;margin-right:2px;">add</md-icon>
+                        ${t}
+                      </fzl-reader-chapterview>
+                    `
+                  )}
+                </fzl-reader-chapterview-group>
+              `
+            : ''}
+        </div>
+        <div slot="actions">
+          <md-text-button
+            ?disabled=${!this._tagInput.trim()}
+            @click=${() => this._addTagToCurrentGroup(this._tagInput)}
+          >
+            Adicionar
+          </md-text-button>
+          <md-filled-button @click=${this._closeTagDialog}>Concluir</md-filled-button>
         </div>
       </md-dialog>
     `

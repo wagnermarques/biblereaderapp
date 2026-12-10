@@ -5,6 +5,7 @@
  *   #/sobre/objetivo        -> about/purpose page
  *   #/conta                 -> account/login page
  *   #/marcacoes             -> list of highlighted excerpts
+ *   #/estudos               -> theological controversies & systematic theology study topics
  *   #/biblias               -> the bundled translations, and which one to read
  *   #/:book                 -> chapter picker grid for that book
  *   #/:book/:chapter[?v=n]  -> reading view, optionally opened at one verse
@@ -50,6 +51,9 @@ function parseHash() {
   }
   if (segments[0] === 'pregacoes') {
     return { name: 'sermons', id: segments[1] ?? null }
+  }
+  if (segments[0] === 'estudos') {
+    return { name: 'studies', id: segments[1] ?? null }
   }
   if (segments.length === 0) {
     return { name: 'home' }
@@ -124,5 +128,9 @@ export function navigateToBibles() {
 
 export function navigateToSermons(id = null) {
   location.hash = id ? `#/pregacoes/${id}` : '#/pregacoes'
+}
+
+export function navigateToStudies(id = null) {
+  location.hash = id ? `#/estudos/${id}` : '#/estudos'
 }
 

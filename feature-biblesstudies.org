@@ -1,0 +1,66 @@
+#+TITLE: BibleReaderApp — Recursos de Bíblia de Estudo
+#+AUTHOR: Wagner Marques & Gemini
+#+STARTUP: overview
+#+TODO: TODO IN-PROGRESS | DONE
+
+Este documento organiza e acompanha a evolução dos recursos de **Bíblia de Estudo** do =biblereaderapp=.
+Cada vez que uma tarefa ou fase for implementada, este arquivo será atualizado para refletir o progresso real no código.
+
+* DONE Fase 1: Temas de Estudo, Controvérsias Teológicas & Teologia Sistemática (#/estudos)
+  :PROPERTIES:
+  :ROUTE: #/estudos
+  :STORAGE_KEYS: bible:study-topics, bible:study-topics-seeded, bible:highlight-tags
+  :END:
+
+  Base estrutural que conecta tópicos de estudo (controvérsias teológicas, divisões da Teologia Sistemática e tópicos personalizados) diretamente às =marcações= do leitor por correspondência automática de tags.
+
+  - [X] Catálogo inicial de 5 Controvérsias Teológicas (=DEFAULT_CONTROVERSY_TOPICS=) e 10 divisões da Teologia Sistemática (=SYSTEMATIC_THEOLOGY_TEMPLATES=) em =src/data/theology-topics.js=.
+  - [X] Persistência local (=bible:study-topics= e =bible:study-topics-seeded=) e CRUD completo no =src/services/storage-service.js= (=getStudyTopics=, =createStudyTopic=, =updateStudyTopic=, =deleteStudyTopic=, =restoreDefaultControversyTopics=, =getAllStudyTopicTags=).
+  - [X] Componente =<studies-view>= (=src/components/studies-view.js=) com filtros por categoria, seletor de Teologia Sistemática, criação/edição de tópicos, correspondência automática de =marcações= por tags, passagens-chave clicáveis, =<fzl-google-doc-editor>= e anotações com salvamento automático.
+  - [X] Sugestão de tags dos temas de estudo no diálogo de tags em =src/components/marked-texts-view.js=.
+  - [X] Rota =#/estudos= (=#/estudos/:id=) e item no menu lateral (*Estudos → Temas & Teologia*) em =src/router.js= e =src/main.js=.
+  - [X] Atalho rápido para adicionar tags / vincular a tema de estudo diretamente ao criar uma marcação na barra de leitura (=src/components/chapter-view.js=).
+
+* DONE Fase 2: Referências Cruzadas (Treasury of Scripture Knowledge / OpenBible)
+  :PROPERTIES:
+  :SOURCE: https://bible.helloao.org/api/d/open-cross-ref/ (OpenBible / TSK)
+  :LICENSE: CC BY 4.0
+  :END:
+
+  Integração de ~340.000 referências cruzadas (baseadas em coordenadas independentes de idioma =book:chapter:verse=) para exibir passagens paralelas usando a tradução ativa do leitor (=poronbv=, =blivre=, =bpm=, =alm1911=, =web=, =bsb=).
+
+  - [X] Estruturar índice/serviço sob demanda de referências cruzadas (=src/services/study-resources-service.js=) por versículo (=book:chapter:verse=) com cache em memória e Workbox (=CacheFirst=).
+  - [X] Exibir seção *"Referências Cruzadas"* no diálogo de estudo do versículo (=src/components/verse-study-dialog.js=) acessível a partir de =chapter-view.js=, =search-view.js= e =studies-view.js=.
+  - [X] Permitir navegar ou pré-visualizar o texto dos versículos relacionados na tradução ativa do usuário.
+
+* DONE Fase 3: Comentários e Notas de Estudo Abertas (Free Use Bible API)
+  :PROPERTIES:
+  :SOURCE: https://bible.helloao.org/
+  :END:
+
+  Integração com os endpoints estáticos gratuitos e sem chave da Free Use Bible API (=bible.helloao.org=, criada em parceria com a equipe da BSB/Bible Hub) para comentários bíblicos abertos (ex.: *Tyndale Open Study Notes* CC BY-SA 4.0, *Matthew Henry*, *Jamieson-Fausset-Brown*, *John Calvin*, *Adam Clarke*, *John Gill*, *TSK*).
+
+  - [X] Criar serviço =src/services/study-resources-service.js= para consultar =https://bible.helloao.org/api/c/<commentary-id>/<BOOK>/<CHAPTER>.json= com cache em memória e Workbox offline (=bible-study-resources=).
+  - [X] Integrar visualização de notas/comentários abertos por versículo em =<verse-study-dialog>=, respeitando atribuição e licença de cada comentário.
+
+* DONE Fase 4: Índice Temático Bíblico (Nave's Topical Bible)
+  :PROPERTIES:
+  :SOURCE: https://github.com/scrollmapper/bible_databases / https://github.com/BSB-publishing/bsb-data
+  :LICENSE: Domínio Público
+  :END:
+
+  Aproveitar o mapeamento temático clássico de *Nave's Topical Bible* usando coordenadas universais (=book:chapter:verse=) para alimentar estudos em português.
+
+  - [X] Mapear coordenadas de versículos (=book:chapter:verse=) de temas bíblicos clássicos (=NAVES_TOPICAL_TEMPLATES= em =src/data/theology-topics.js=) para as traduções em português do app.
+  - [X] Permitir importar tópicos do índice temático diretamente para a visão *Temas de Estudo & Teologia* (=#/estudos=).
+
+* DONE Fase 5: Estudo de Palavras no Original (Strong's Concordance & STEPBible Data)
+  :PROPERTIES:
+  :SOURCE: https://bible.helloao.org/api/d/bsb-interlinear/ & https://github.com/STEPBible/STEPBible-Data
+  :LICENSE: Domínio Público (BSB Interlinear) / CC BY 4.0 (STEPBible)
+  :END:
+
+  Estudo lexical no Hebraico (=H1–H8674=) e Grego (=G1–G5624=) a partir dos dados abertos da Tyndale House, Cambridge (=STEPBible-Data=) e =bsb-interlinear=.
+
+  - [X] Integrar dicionário Strong Hebraico e Grego / léxico aberto (=STEPBible-Data= via =study-resources-service.js=).
+  - [X] Exibir números de Strong, transliteração, morfologia e definição ao inspecionar termos-chave de um versículo em =<verse-study-dialog>=.

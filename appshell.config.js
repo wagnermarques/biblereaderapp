@@ -64,6 +64,15 @@ export default defineAppShellConfig({
           expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
         },
       },
+      {
+        urlPattern: /^https:\/\/bible\.helloao\.org\/api\/.*/,
+        handler: 'CacheFirst',
+        options: {
+          cacheName: 'bible-study-resources',
+          expiration: { maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 365 },
+          cacheableResponse: { statuses: [0, 200] },
+        },
+      },
     ],
   },
 })

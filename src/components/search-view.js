@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit'
 import '@fzl/webcomponents-lit/reader-chapterview'
+import './verse-study-dialog.js'
 import { searchService } from '../services/search-service.js'
 import { storageService, getTodayDateString } from '../services/storage-service.js'
 import { navigateToChapter, navigateToSearch } from '../router.js'
@@ -206,6 +207,21 @@ export class SearchView extends LitElement {
     this._verseOptions = null
   }
 
+  _openStudyFromVerseOptions() {
+    const opts = this._verseOptions
+    this._closeVerseOptionsDialog()
+    if (!opts) return
+    const dialog = this.renderRoot.querySelector('verse-study-dialog')
+    dialog?.openForVerse({
+      bookId: opts.book,
+      bookName: opts.bookName || opts.book,
+      chapter: opts.chapter,
+      verse: opts.verse,
+      text: opts.text,
+      initialTab: 'crossrefs',
+    })
+  }
+
   _addCurrentVerseToTodaySermon() {
     if (!this._verseOptions) return
     const todaySermons = storageService.getTodaySermons()
@@ -339,6 +355,7 @@ export class SearchView extends LitElement {
       ${this._renderVerseOptionsDialog()}
       ${this._renderTodaySermonPromptDialog()}
       ${this._renderPickSermonDialog()}
+      <verse-study-dialog></verse-study-dialog>
       ${this._toastMessage ? html`<div class="toast">${this._toastMessage}</div>` : ''}
     `
   }
@@ -369,6 +386,11 @@ export class SearchView extends LitElement {
               <md-icon slot="start">playlist_add</md-icon>
               <div slot="headline">Adicionar a outra pregação...</div>
               <div slot="supporting-text">Escolher pregação da lista</div>
+            </md-list-item>
+            <md-list-item type="button" @click=${this._openStudyFromVerseOptions}>
+              <md-icon slot="start">travel_explore</md-icon>
+              <div slot="headline">Estudo Aprofundado (Referências, Comentários & Strong)</div>
+              <div slot="supporting-text">Referências cruzadas, comentários e termos no original</div>
             </md-list-item>
             <md-list-item type="button" @click=${this._copyCurrentVerse}>
               <md-icon slot="start">content_copy</md-icon>

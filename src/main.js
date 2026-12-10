@@ -10,6 +10,7 @@ import './components/book-list-view.js'
 import './components/purpose-view.js'
 import './components/marked-texts-view.js'
 import './components/sermons-view.js'
+import './components/studies-view.js'
 import './components/bibles-view.js'
 import './components/sync-status.js'
 
@@ -43,6 +44,7 @@ const RESERVED_ROUTES = new Set([
   'biblias',
   'marcacoes',
   'pregacoes',
+  'estudos',
   'sobre',
   'search',
 ])
@@ -94,6 +96,13 @@ createAppShell({
       title: 'Pregações',
       crumb: [{ label: 'Pregações' }],
       render: ({ params }) => html`<sermons-view sermon-id=${params?.id ?? ''}></sermons-view>`,
+    },
+    {
+      name: 'studies',
+      match: (segments, query) => pattern('estudos/:id')(segments, query) ?? pattern('estudos')(segments, query),
+      title: 'Temas & Teologia',
+      crumb: [{ label: 'Temas & Teologia' }],
+      render: ({ params }) => html`<studies-view topic-id=${params?.id ?? ''}></studies-view>`,
     },
     {
       name: 'about-purpose',
@@ -169,6 +178,11 @@ createAppShell({
         id: 'pregacoes',
         label: 'Pregações',
         items: [{ label: 'Pregações', icon: 'record_voice_over', href: '#/pregacoes' }],
+      },
+      {
+        id: 'estudos',
+        label: 'Estudos',
+        items: [{ label: 'Temas & Teologia', icon: 'school', href: '#/estudos' }],
       },
       {
         id: 'sobre',

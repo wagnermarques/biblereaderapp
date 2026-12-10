@@ -486,6 +486,10 @@ export class MarkedTextsView extends LitElement {
     const current = this._tagsOf(this._tagging)
     const taken = new Set(current.map((t) => t.toLocaleLowerCase()))
     const suggestions = this._tagNames().filter((t) => !taken.has(t.toLocaleLowerCase()))
+    const usedLower = new Set(suggestions.map((t) => t.toLocaleLowerCase()))
+    const topicTags = storageService
+      .getAllStudyTopicTags()
+      .filter((t) => !taken.has(t.toLocaleLowerCase()) && !usedLower.has(t.toLocaleLowerCase()))
     return html`
       <md-dialog open @closed=${this._closeTagEditor}>
         <div slot="headline">Tags do destaque</div>
@@ -525,6 +529,24 @@ export class MarkedTextsView extends LitElement {
                 <p class="dialog-label">Tags existentes</p>
                 <fzl-reader-chapterview-group selection-mode="none">
                   ${suggestions.map(
+                    (t) => html`
+                      <fzl-reader-chapterview
+                        .label=${t}
+                        @fzl-click=${() => this._addTag(t)}
+                      >
+                        <md-icon slot="icon" style="font-size:16px;--md-icon-size:16px;margin-right:2px;">add</md-icon>
+                        ${t}
+                      </fzl-reader-chapterview>
+                    `
+                  )}
+                </fzl-reader-chapterview-group>
+              `
+            : ''}
+          ${topicTags.length
+            ? html`
+                <p class="dialog-label">Tags dos temas de estudo</p>
+                <fzl-reader-chapterview-group selection-mode="none">
+                  ${topicTags.map(
                     (t) => html`
                       <fzl-reader-chapterview
                         .label=${t}

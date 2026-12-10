@@ -1,4 +1,5 @@
 import { DEFAULT_TRANSLATION_ID } from '../translations.js'
+import { DEFAULT_CONTROVERSY_TOPICS } from '../data/theology-topics.js'
 
 const KEYS = {
   theme: 'bible:theme', // 'light' | 'dark' | 'system'
@@ -12,6 +13,8 @@ const KEYS = {
   highlightCollapsed: 'bible:highlight-collapsed', // lowercased tag names folded in Meus destaques
   readVerses: 'bible:read-verses', // [{ book, chapter, verse }]
   sermons: 'bible:sermons', // [{ id, date, weekday, cultTitle, title, remarks, verses, createdAt, updatedAt }]
+  studyTopics: 'bible:study-topics', // [{ id, templateId?, title, category, summary, tags, keyVerses, remarks, googleDocUrl?, createdAt, updatedAt }]
+  studyTopicsSeeded: 'bible:study-topics-seeded', // boolean flag so deleting all defaults does not re-seed unexpectedly
   outbox: 'bible:outbox', // [{ id, op, payload, createdAt, failed?, lastError? }]
   lastSyncedAt: 'bible:last-synced-at', // ISO string of the last fully drained flush
 }
@@ -228,14 +231,7 @@ export const storageService = {
   /** Replaces a highlight's tags, trimmed and without case-insensitive repeats. */
   setHighlightTags(groupId, tags) {
     const all = this.getAllHighlightTags()
-    const seen = new Set()
-    const clean = []
-    for (const tag of tags) {
-      const t = tag.trim().replace(/\s+/g, ' ')
-      if (!t || seen.has(t.toLocaleLowerCase())) continue
-      seen.add(t.toLocaleLowerCase())
-      clean.push(t)
-    }
+    const clean = cleanTagList(tags)
     if (clean.length) all[groupId] = clean
     else delete all[groupId]
     writeJSON(KEYS.highlightTags, all)
@@ -415,6 +411,141 @@ export const storageService = {
     writeJSON(KEYS.sermons, list)
     return sermon
   },
+
+  /** Study topics & theological controversies management */
+  getStudyTopics() {
+    const seeded = readJSON(KEYS.studyTopicsSeeded, false)
+    const stored = readJSON(KEYS.studyTopics, null)
+    if (!seeded && stored === null) {
+      const now = new Date().toISOString()
+      const initial = DEFAULT_CONTROVERSY_TOPICS.map((tpl) => ({
+        id: newId(),
+        templateId: tpl.templateId,
+        title: tpl.title,
+        category: tpl.category,
+        summary: tpl.summary,
+        tags: cleanTagList(tpl.tags),
+        keyVerses: tpl.keyVerses || [],
+        remarks: '',
+        createdAt: now,
+        updatedAt: now,
+      }))
+      writeJSON(KEYS.studyTopics, initial)
+      writeJSON(KEYS.studyTopicsSeeded, true)
+      return initial
+    }
+    return stored ?? []
+  },
+  getStudyTopicById(id) {
+    return this.getStudyTopics().find((t) => t.id === id) ?? null
+  },
+  createStudyTopic({
+    title,
+    category = 'Tópico Personalizado',
+    summary = '',
+    tags = [],
+    keyVerses = [],
+    remarks = '',
+    templateId = null,
+  }) {
+    const now = new Date().toISOString()
+    const topic = {
+      id: newId(),
+      templateId,
+      title: (title || '').trim() || 'Novo Tópico',
+      category: (category || '').trim() || 'Tópico Personalizado',
+      summary: (summary || '').trim(),
+      tags: cleanTagList(tags),
+      keyVerses: keyVerses || [],
+      remarks: remarks || '',
+      createdAt: now,
+      updatedAt: now,
+    }
+    const list = this.getStudyTopics()
+    list.unshift(topic)
+    writeJSON(KEYS.studyTopics, list)
+    writeJSON(KEYS.studyTopicsSeeded, true)
+    return topic
+  },
+  updateStudyTopic(id, updates) {
+    const list = this.getStudyTopics()
+    const idx = list.findIndex((t) => t.id === id)
+    if (idx === -1) return null
+    const nextUpdates = { ...updates }
+    if (nextUpdates.tags !== undefined) {
+      nextUpdates.tags = cleanTagList(nextUpdates.tags)
+    }
+    if (nextUpdates.title !== undefined) {
+      nextUpdates.title = (nextUpdates.title || '').trim() || list[idx].title
+    }
+    const updated = {
+      ...list[idx],
+      ...nextUpdates,
+      updatedAt: new Date().toISOString(),
+    }
+    list[idx] = updated
+    writeJSON(KEYS.studyTopics, list)
+    return updated
+  },
+  deleteStudyTopic(id) {
+    const list = this.getStudyTopics().filter((t) => t.id !== id)
+    writeJSON(KEYS.studyTopics, list)
+    writeJSON(KEYS.studyTopicsSeeded, true)
+    return true
+  },
+  restoreDefaultControversyTopics() {
+    const list = this.getStudyTopics()
+    const existingTemplateIds = new Set(list.map((t) => t.templateId).filter(Boolean))
+    const now = new Date().toISOString()
+    let added = 0
+    for (const tpl of DEFAULT_CONTROVERSY_TOPICS) {
+      if (existingTemplateIds.has(tpl.templateId)) continue
+      list.push({
+        id: newId(),
+        templateId: tpl.templateId,
+        title: tpl.title,
+        category: tpl.category,
+        summary: tpl.summary,
+        tags: cleanTagList(tpl.tags),
+        keyVerses: tpl.keyVerses || [],
+        remarks: '',
+        createdAt: now,
+        updatedAt: now,
+      })
+      added++
+    }
+    if (added > 0) {
+      writeJSON(KEYS.studyTopics, list)
+      writeJSON(KEYS.studyTopicsSeeded, true)
+    }
+    return { added, topics: list }
+  },
+  getAllStudyTopicTags() {
+    const seen = new Set()
+    const tags = []
+    for (const topic of this.getStudyTopics()) {
+      for (const tag of topic.tags || []) {
+        const key = tag.toLocaleLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        tags.push(tag)
+      }
+    }
+    return tags.sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  },
+}
+
+/** Trims, collapses whitespace, and deduplicates a list of tags case-insensitively. */
+export function cleanTagList(tags) {
+  const seen = new Set()
+  const clean = []
+  for (const tag of tags || []) {
+    const t = String(tag).trim().replace(/\s+/g, ' ')
+    if (!t || seen.has(t.toLocaleLowerCase())) continue
+    seen.add(t.toLocaleLowerCase())
+    clean.push(t)
+  }
+  return clean
 }
 
 export function formatDateShort(date) {
