@@ -44,11 +44,11 @@ export default defineAppShellConfig({
   },
   workbox: {
     globPatterns: ['**/*.{js,css,html,svg,png,ico,json,webmanifest,woff2}'],
-    globIgnores: ['**/node_modules/**/*', 'data/!(alm1911)/**/*'],
+    globIgnores: ['**/node_modules/**/*', 'data/!(poronbv)/**/*'],
     maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
     runtimeCaching: [
       {
-        urlPattern: /\/data\/(?!alm1911\/)[^/]+\/.*\.json$/,
+        urlPattern: /\/data\/(?!poronbv\/)[^/]+\/.*\.json$/,
         handler: 'CacheFirst',
         options: {
           cacheName: 'bible-translations',

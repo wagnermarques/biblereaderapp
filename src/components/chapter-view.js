@@ -806,7 +806,9 @@ export class ChapterView extends LitElement {
         @fzl-reader-action=${this._onFzlReaderAction}
         @fzl-bar-close=${this._onFzlBarClose}
         @pointerdown=${this._onBarPointerDown}
-      ></fzl-reader-mark-bar>
+      >
+        <md-icon slot="note-icon">record_voice_over</md-icon>
+      </fzl-reader-mark-bar>
     `
   }
 
