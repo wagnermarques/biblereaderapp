@@ -1,7 +1,13 @@
 import { LitElement, html, css } from 'lit'
 import { live } from 'lit/directives/live.js'
 import '@fzl/webcomponents-lit/webrtc-call'
-import { inspectWebRtcEnvironment } from '@fzl/webcomponents-lit/webrtc-call'
+import {
+  inspectWebRtcEnvironment,
+  getBrowserConnectionProfile,
+  parseInviteExpiration,
+  isInviteExpired,
+  buildTimedInviteUrl,
+} from '@fzl/webcomponents-lit/webrtc-call'
 import { supabase } from '../services/supabase-client.js'
 import { createSupabaseSignalingAdapter } from '../services/meeting-signaling.js'
 import { navigateToMeeting } from '../router.js'
@@ -15,37 +21,6 @@ const TTL_OPTIONS = [
   { value: '1440', label: '24 horas' },
   { value: '0', label: 'Sem expiração' },
 ]
-
-function browserConnectionProfile(browserName) {
-  switch (browserName) {
-    case 'Firefox':
-      return {
-        windowLabel: '~10–15 s para estabelecer conexão',
-        note: 'O Firefox costuma encerrar tentativas sem resposta mais rápido (~10–15 s). Se o outro participante demorar, toque em Entrar na Sala novamente.',
-      }
-    case 'Brave':
-      return {
-        windowLabel: '~15–30 s para estabelecer conexão',
-        note: 'No Brave, o Escudo (Shields) pode bloquear ou atrasar a conexão. Se não conectar, permita câmera/microfone e reduza a proteção para este site.',
-      }
-    case 'Safari':
-      return {
-        windowLabel: '~15–30 s para estabelecer conexão',
-        note: 'No Safari (iOS/macOS), é necessário autorizar câmera e microfone após tocar em Entrar na Sala e manter o app em primeiro plano.',
-      }
-    case 'Edge':
-    case 'Chromium/Chrome':
-      return {
-        windowLabel: '~15–30 s para estabelecer conexão',
-        note: 'Navegadores Chromium aguardam cerca de 15–30 s para concluir a conexão e mantêm a tolerância a oscilações por até ~30 s.',
-      }
-    default:
-      return {
-        windowLabel: '~15–30 s para estabelecer conexão',
-        note: 'Mantenha a aba em primeiro plano e autorize o acesso à câmera e ao microfone quando solicitado.',
-      }
-  }
-}
 
 function randomRoomCode() {
   const num = Math.floor(1000 + Math.random() * 9000)
@@ -283,7 +258,7 @@ export class MeetingView extends LitElement {
     try {
       const report = await inspectWebRtcEnvironment()
       this._envReport = report
-      const profile = browserConnectionProfile(report.browserName)
+      const profile = getBrowserConnectionProfile(report.browserName)
       this._appendLog(
         `Navegador: ${report.browserName} (${report.isPwaStandalone ? 'PWA' : 'Aba'}), timeout típico: ${profile.windowLabel}`
       )
@@ -341,14 +316,11 @@ export class MeetingView extends LitElement {
   }
 
   _expirationMs() {
-    if (!this.expiresAt) return null
-    const parsed = Number(this.expiresAt)
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+    return parseInviteExpiration(this.expiresAt)
   }
 
   _isExpired() {
-    const exp = this._expirationMs()
-    return exp !== null && this._now > exp
+    return isInviteExpired(this._expirationMs(), this._now)
   }
 
   _appendLog(message) {
@@ -392,12 +364,13 @@ export class MeetingView extends LitElement {
 
   _copyInviteLink() {
     const room = this._roomInput.trim() || randomRoomCode()
-    const base = `${location.origin}${location.pathname}`
-    const ttlMin = Number(this._ttlMinutes)
-    const exp = ttlMin > 0 ? Date.now() + ttlMin * 60_000 : null
-    const url = exp
-      ? `${base}#/reuniao/${encodeURIComponent(room)}?exp=${exp}`
-      : `${base}#/reuniao/${encodeURIComponent(room)}`
+    const baseUrl = `${location.origin}${location.pathname}`
+    const { url, expiresAt: exp } = buildTimedInviteUrl({
+      baseUrl,
+      routePrefix: '#/reuniao/',
+      roomId: room,
+      ttlMinutes: Number(this._ttlMinutes),
+    })
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url).then(() => {
@@ -422,7 +395,7 @@ export class MeetingView extends LitElement {
   _renderBrowserInfo() {
     if (!this._envReport) return ''
     const env = this._envReport
-    const profile = browserConnectionProfile(env.browserName)
+    const profile = getBrowserConnectionProfile(env.browserName)
     const blocked =
       !env.isSecureContext ||
       !env.rtcSupported ||
@@ -483,7 +456,7 @@ export class MeetingView extends LitElement {
           <div class="diag-stat">
             <strong>Navegador / Limite</strong>
             ${this._envReport
-              ? `${this._envReport.browserName} (${browserConnectionProfile(this._envReport.browserName).windowLabel})`
+              ? `${this._envReport.browserName} (${getBrowserConnectionProfile(this._envReport.browserName).windowLabel})`
               : 'detectando...'}
           </div>
           <div class="diag-stat">
