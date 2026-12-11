@@ -146,7 +146,12 @@ export function navigateToTutorials(id = null) {
   location.hash = id ? `#/ajuda/tutoriais/${id}` : '#/ajuda/tutoriais'
 }
 
-export function navigateToMeeting(room = null) {
-  location.hash = room ? `#/reuniao/${encodeURIComponent(room)}` : '#/reuniao'
+export function navigateToMeeting(room = null, expiresAt = null) {
+  if (!room) {
+    location.hash = '#/reuniao'
+    return
+  }
+  const base = `#/reuniao/${encodeURIComponent(room)}`
+  location.hash = expiresAt ? `${base}?exp=${encodeURIComponent(expiresAt)}` : base
 }
 

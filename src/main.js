@@ -121,7 +121,8 @@ createAppShell({
       match: (segments, query) => pattern('reuniao/:room')(segments, query) ?? pattern('reuniao')(segments, query),
       title: 'Reunião online',
       crumb: [{ label: 'Reunião online' }],
-      render: ({ params }) => html`<meeting-view room-id=${params?.room ?? ''}></meeting-view>`,
+      render: ({ params, query }) =>
+        html`<meeting-view room-id=${params?.room ?? ''} expires-at=${query?.exp ?? ''}></meeting-view>`,
     },
     {
       name: 'about-purpose',
