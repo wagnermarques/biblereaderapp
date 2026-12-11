@@ -6,6 +6,7 @@
  *   #/conta                 -> account/login page
  *   #/marcacoes             -> list of highlighted excerpts
  *   #/estudos               -> theological controversies & systematic theology study topics
+ *   #/ajuda/tutoriais       -> step-by-step tutorials for each feature
  *   #/biblias               -> the bundled translations, and which one to read
  *   #/:book                 -> chapter picker grid for that book
  *   #/:book/:chapter[?v=n]  -> reading view, optionally opened at one verse
@@ -54,6 +55,9 @@ function parseHash() {
   }
   if (segments[0] === 'estudos') {
     return { name: 'studies', id: segments[1] ?? null }
+  }
+  if (segments[0] === 'ajuda' && segments[1] === 'tutoriais') {
+    return { name: 'tutorials', id: segments[2] ?? null }
   }
   if (segments.length === 0) {
     return { name: 'home' }
@@ -132,5 +136,9 @@ export function navigateToSermons(id = null) {
 
 export function navigateToStudies(id = null) {
   location.hash = id ? `#/estudos/${id}` : '#/estudos'
+}
+
+export function navigateToTutorials(id = null) {
+  location.hash = id ? `#/ajuda/tutoriais/${id}` : '#/ajuda/tutoriais'
 }
 

@@ -11,6 +11,7 @@ import './components/purpose-view.js'
 import './components/marked-texts-view.js'
 import './components/sermons-view.js'
 import './components/studies-view.js'
+import './components/tutorials-view.js'
 import './components/bibles-view.js'
 import './components/sync-status.js'
 
@@ -45,6 +46,7 @@ const RESERVED_ROUTES = new Set([
   'marcacoes',
   'pregacoes',
   'estudos',
+  'ajuda',
   'sobre',
   'search',
 ])
@@ -103,6 +105,14 @@ createAppShell({
       title: 'Temas & Teologia',
       crumb: [{ label: 'Temas & Teologia' }],
       render: ({ params }) => html`<studies-view topic-id=${params?.id ?? ''}></studies-view>`,
+    },
+    {
+      name: 'tutorials',
+      match: (segments, query) =>
+        pattern('ajuda/tutoriais/:id')(segments, query) ?? pattern('ajuda/tutoriais')(segments, query),
+      title: 'Tutoriais',
+      crumb: [{ label: 'Ajuda' }, { label: 'Tutoriais' }],
+      render: ({ params }) => html`<tutorials-view tutorial-id=${params?.id ?? ''}></tutorials-view>`,
     },
     {
       name: 'about-purpose',
@@ -183,6 +193,11 @@ createAppShell({
         id: 'estudos',
         label: 'Estudos',
         items: [{ label: 'Temas & Teologia', icon: 'school', href: '#/estudos' }],
+      },
+      {
+        id: 'ajuda',
+        label: 'Ajuda',
+        items: [{ label: 'Tutoriais', icon: 'help_outline', href: '#/ajuda/tutoriais' }],
       },
       {
         id: 'sobre',
