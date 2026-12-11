@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit'
 import { live } from 'lit/directives/live.js'
 import '@fzl/webcomponents-lit/webrtc-call'
+import { inspectWebRtcEnvironment } from '@fzl/webcomponents-lit/webrtc-call'
 import { supabase } from '../services/supabase-client.js'
 import { createSupabaseSignalingAdapter } from '../services/meeting-signaling.js'
 import { navigateToMeeting } from '../router.js'
@@ -14,6 +15,37 @@ const TTL_OPTIONS = [
   { value: '1440', label: '24 horas' },
   { value: '0', label: 'Sem expiração' },
 ]
+
+function browserConnectionProfile(browserName) {
+  switch (browserName) {
+    case 'Firefox':
+      return {
+        windowLabel: '~10–15 s para estabelecer conexão',
+        note: 'O Firefox costuma encerrar tentativas sem resposta mais rápido (~10–15 s). Se o outro participante demorar, toque em Entrar na Sala novamente.',
+      }
+    case 'Brave':
+      return {
+        windowLabel: '~15–30 s para estabelecer conexão',
+        note: 'No Brave, o Escudo (Shields) pode bloquear ou atrasar a conexão. Se não conectar, permita câmera/microfone e reduza a proteção para este site.',
+      }
+    case 'Safari':
+      return {
+        windowLabel: '~15–30 s para estabelecer conexão',
+        note: 'No Safari (iOS/macOS), é necessário autorizar câmera e microfone após tocar em Entrar na Sala e manter o app em primeiro plano.',
+      }
+    case 'Edge':
+    case 'Chromium/Chrome':
+      return {
+        windowLabel: '~15–30 s para estabelecer conexão',
+        note: 'Navegadores Chromium aguardam cerca de 15–30 s para concluir a conexão e mantêm a tolerância a oscilações por até ~30 s.',
+      }
+    default:
+      return {
+        windowLabel: '~15–30 s para estabelecer conexão',
+        note: 'Mantenha a aba em primeiro plano e autorize o acesso à câmera e ao microfone quando solicitado.',
+      }
+  }
+}
 
 function randomRoomCode() {
   const num = Math.floor(1000 + Math.random() * 9000)
@@ -39,6 +71,7 @@ export class MeetingView extends LitElement {
     _displayName: { state: true },
     _ttlMinutes: { state: true },
     _now: { state: true },
+    _envReport: { state: true },
     _adapter: { state: true },
     _showDiag: { state: true },
     _diagLogs: { state: true },
@@ -105,6 +138,27 @@ export class MeetingView extends LitElement {
       background: var(--md-sys-color-secondary-container);
       color: var(--md-sys-color-on-secondary-container);
       font-size: 0.88rem;
+    }
+    .browser-info {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      border-radius: 10px;
+      border: 1px solid var(--md-sys-color-outline-variant, #e0e0e0);
+      background: var(--md-sys-color-surface-container-low, var(--md-sys-color-surface-variant));
+      font-size: 0.86rem;
+      line-height: 1.45;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .browser-info strong {
+      color: var(--md-sys-color-on-surface);
+    }
+    .browser-info.warn {
+      border-color: var(--md-sys-color-error, #ba1a1a);
+      background: var(--md-sys-color-error-container, #ffdad6);
+      color: var(--md-sys-color-on-error-container, #410002);
     }
     .expired-card {
       padding: 32px 20px;
@@ -203,6 +257,7 @@ export class MeetingView extends LitElement {
     this._displayName = 'Participante'
     this._ttlMinutes = '60'
     this._now = Date.now()
+    this._envReport = null
     this._adapter = null
     this._showDiag = false
     this._diagLogs = []
@@ -221,6 +276,20 @@ export class MeetingView extends LitElement {
       this._now = Date.now()
     }, 15_000)
     this._resolveDisplayName()
+    this._inspectBrowser()
+  }
+
+  async _inspectBrowser() {
+    try {
+      const report = await inspectWebRtcEnvironment()
+      this._envReport = report
+      const profile = browserConnectionProfile(report.browserName)
+      this._appendLog(
+        `Navegador: ${report.browserName} (${report.isPwaStandalone ? 'PWA' : 'Aba'}), timeout típico: ${profile.windowLabel}`
+      )
+    } catch {
+      // Ambiente sem navigator completo
+    }
   }
 
   firstUpdated() {
@@ -350,6 +419,38 @@ export class MeetingView extends LitElement {
     }
   }
 
+  _renderBrowserInfo() {
+    if (!this._envReport) return ''
+    const env = this._envReport
+    const profile = browserConnectionProfile(env.browserName)
+    const blocked =
+      !env.isSecureContext ||
+      !env.rtcSupported ||
+      env.cameraPermission === 'denied' ||
+      env.microphonePermission === 'denied'
+
+    return html`
+      <div class="browser-info ${blocked ? 'warn' : ''}">
+        <md-icon style="font-size:20px;--md-icon-size:20px;margin-top:2px;">
+          ${blocked ? 'warning' : 'info'}
+        </md-icon>
+        <div>
+          <div>
+            <strong>${env.browserName}</strong> (${env.isPwaStandalone ? 'App instalado / PWA' : 'Navegador'}) ·
+            Tempo limite típico de conexão: <strong>${profile.windowLabel}</strong>
+          </div>
+          <div>${profile.note}</div>
+          ${!env.isSecureContext
+            ? html`<div><strong>Atenção:</strong> A chamada exige HTTPS (contexto seguro) para funcionar.</div>`
+            : ''}
+          ${env.cameraPermission === 'denied' || env.microphonePermission === 'denied'
+            ? html`<div><strong>Permissão bloqueada:</strong> Libere câmera e microfone nas configurações do navegador.</div>`
+            : ''}
+        </div>
+      </div>
+    `
+  }
+
   _renderDiagnostics() {
     if (!this._showDiag) return ''
     const callEl = this.renderRoot.querySelector('fzl-webrtc-call')
@@ -378,6 +479,12 @@ export class MeetingView extends LitElement {
           <div class="diag-stat">
             <strong>Modo</strong>
             ${supabase ? 'Tempo real (Supabase)' : 'Manual (sem servidor)'}
+          </div>
+          <div class="diag-stat">
+            <strong>Navegador / Limite</strong>
+            ${this._envReport
+              ? `${this._envReport.browserName} (${browserConnectionProfile(this._envReport.browserName).windowLabel})`
+              : 'detectando...'}
           </div>
           <div class="diag-stat">
             <strong>ID Local / Remoto</strong>
@@ -479,6 +586,8 @@ export class MeetingView extends LitElement {
                 </md-filled-button>
               </div>
             </div>
+
+            ${this._renderBrowserInfo()}
 
             <fzl-webrtc-call
               hide-signaling-picker
