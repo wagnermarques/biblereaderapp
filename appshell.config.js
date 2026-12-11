@@ -12,6 +12,9 @@ export default defineAppShellConfig({
   analytics: {
     requireConsent: true,
   },
+  webrtc: {
+    enabled: true,
+  },
   base: '/biblereaderapp/',
   socialAuth: {
     enabled: true,

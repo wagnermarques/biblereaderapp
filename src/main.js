@@ -12,6 +12,7 @@ import './components/marked-texts-view.js'
 import './components/sermons-view.js'
 import './components/studies-view.js'
 import './components/tutorials-view.js'
+import './components/meeting-view.js'
 import './components/bibles-view.js'
 import './components/sync-status.js'
 
@@ -47,6 +48,7 @@ const RESERVED_ROUTES = new Set([
   'pregacoes',
   'estudos',
   'ajuda',
+  'reuniao',
   'sobre',
   'search',
 ])
@@ -113,6 +115,13 @@ createAppShell({
       title: 'Tutoriais',
       crumb: [{ label: 'Ajuda' }, { label: 'Tutoriais' }],
       render: ({ params }) => html`<tutorials-view tutorial-id=${params?.id ?? ''}></tutorials-view>`,
+    },
+    {
+      name: 'meeting',
+      match: (segments, query) => pattern('reuniao/:room')(segments, query) ?? pattern('reuniao')(segments, query),
+      title: 'Reunião online',
+      crumb: [{ label: 'Reunião online' }],
+      render: ({ params }) => html`<meeting-view room-id=${params?.room ?? ''}></meeting-view>`,
     },
     {
       name: 'about-purpose',
@@ -193,6 +202,11 @@ createAppShell({
         id: 'estudos',
         label: 'Estudos',
         items: [{ label: 'Temas & Teologia', icon: 'school', href: '#/estudos' }],
+      },
+      {
+        id: 'reuniao',
+        label: 'Comunicação',
+        items: [{ label: 'Reunião online', icon: 'video_call', href: '#/reuniao' }],
       },
       {
         id: 'ajuda',
