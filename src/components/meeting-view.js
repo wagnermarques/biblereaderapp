@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit'
 import { live } from 'lit/directives/live.js'
 import '@fzl/webcomponents-lit/webrtc-call'
 import {
+  DEFAULT_FREE_STUN_SERVERS,
   inspectWebRtcEnvironment,
   getBrowserConnectionProfile,
   parseInviteExpiration,
@@ -47,6 +48,7 @@ export class MeetingView extends LitElement {
     _ttlMinutes: { state: true },
     _now: { state: true },
     _envReport: { state: true },
+    _onlinePeers: { state: true },
     _adapter: { state: true },
     _showDiag: { state: true },
     _diagLogs: { state: true },
@@ -233,6 +235,7 @@ export class MeetingView extends LitElement {
     this._ttlMinutes = '60'
     this._now = Date.now()
     this._envReport = null
+    this._onlinePeers = []
     this._adapter = null
     this._showDiag = false
     this._diagLogs = []
@@ -290,8 +293,13 @@ export class MeetingView extends LitElement {
       this._adapter = createSupabaseSignalingAdapter({
         supabase,
         localPeerId: peerId,
+        displayName: this._displayName,
         roomId: this._roomInput,
         onLog: (msg) => this._appendLog(msg),
+        onPresenceChange: (peers) => {
+          this._onlinePeers = peers
+          this._appendLog(`Presença na sala: ${peers.length} participante(s)`)
+        },
       })
       this._appendLog(`Sala pronta (${this._roomInput}), peerId=${peerId || 'auto'}`)
     } else {
@@ -464,6 +472,12 @@ export class MeetingView extends LitElement {
             ${ctrl?.localPeerId || '-'} / ${ctrl?.remotePeerId || 'aguardando'}
           </div>
           <div class="diag-stat">
+            <strong>Presença na Sala</strong>
+            ${this._onlinePeers.length
+              ? `${this._onlinePeers.length} (${this._onlinePeers.map((p) => p.displayName || p.peerId).join(', ')})`
+              : 'ninguém conectado ao canal'}
+          </div>
+          <div class="diag-stat">
             <strong>Conexão / ICE</strong>
             ${ctrl?.connectionState || 'idle'} / ${ctrl?.iceConnectionState || 'new'}
           </div>
@@ -560,12 +574,26 @@ export class MeetingView extends LitElement {
               </div>
             </div>
 
+            ${this._onlinePeers.length > 0
+              ? html`
+                  <div class="expiry-banner">
+                    <md-icon style="font-size:18px;--md-icon-size:18px;">groups</md-icon>
+                    <span>
+                      <strong>${this._onlinePeers.length}</strong>
+                      ${this._onlinePeers.length === 1 ? 'participante na sala' : 'participantes na sala'}:
+                      ${this._onlinePeers.map((p) => p.displayName || p.peerId).join(', ')}
+                    </span>
+                  </div>
+                `
+              : ''}
+
             ${this._renderBrowserInfo()}
 
             <fzl-webrtc-call
               hide-signaling-picker
               signaling-mode=${useRealtime ? 'custom' : 'manual'}
               .signalingAdapter=${useRealtime ? this._adapter : null}
+              ice-servers=${DEFAULT_FREE_STUN_SERVERS.join(',')}
               room-id=${cleanRoom}
               display-name=${this._displayName.trim() || 'Participante'}
               enable-chat
